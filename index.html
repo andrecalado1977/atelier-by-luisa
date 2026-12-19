@@ -711,6 +711,15 @@
         border-top: 1px dashed var(--border);
       }
     }
+    .appointment-actions {
+        justify-content: flex-start;
+        padding-top: 8px;
+        border-top: 1px dashed var(--border);
+      }
+    }
+    /* <-- COLE AQUI O BLOCO DO PASSO 1 */
+  </style>
+</head>
   </style>
 </head>
 <body>
@@ -799,6 +808,7 @@
             <button type="button" id="btnNextDay" class="btn btn-outline btn-sm" title="Dia seguinte">&gt;</button>
           </div>
           <input type="date" id="viewDate" class="form-control" style="width: auto; padding: 6px 10px; font-size: 0.85rem;" aria-label="Escolher dia da agenda">
+          <button type="button" id="btnImportText" class="btn btn-outline btn-sm">Importar Texto</button>
         </div>
       </div>
 
@@ -932,6 +942,32 @@
   </div>
 
   <!-- Notificação -->
+  <!-- Modal: Importar Texto (ChatGPT / Gemini) -->
+  <div id="importModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="importModalTitle">Importar Marcações (Texto)</h3>
+        <button type="button" class="modal-close" data-close="importModal" aria-label="Fechar">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 10px;">
+          Tire foto à agenda no ChatGPT ou Gemini usando o pedido abaixo, depois cole aqui a resposta.
+        </p>
+        <button type="button" id="btnCopyPrompt" class="btn btn-pdf btn-sm full-width" style="margin-bottom: 12px;">
+          Copiar pedido para ChatGPT / Gemini
+        </button>
+        <div class="form-group" style="margin-bottom: 0;">
+          <label for="importTextArea">Cole aqui as linhas geradas pela IA</label>
+          <textarea id="importTextArea" class="form-control" rows="5" placeholder="Exemplo:&#10;2026-12-19 | 09:30 | Maria Silva | Corte Senhora&#10;2026-12-19 | 11:00 | João Costa | Corte Homem"></textarea>
+        </div>
+        <div id="importPreview" class="import-preview" style="display: none;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" data-close="importModal">Cancelar</button>
+        <button type="button" id="confirmImportBtn" class="btn btn-primary" disabled>Importar (0)</button>
+      </div>
+    </div>
+  </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
@@ -1727,7 +1763,194 @@
 
       btnPdfWeekly.addEventListener('click', () => openPdfReport('weekly'));
       btnPdfMonthly.addEventListener('click', () => openPdfReport('monthly'));
+// Importação em lote a partir de texto (ChatGPT / Gemini)
+      const btnImportText = document.getElementById('btnImportText');
+      const importModal = document.getElementById('importModal');
+      const btnCopyPrompt = document.getElementById('btnCopyPrompt');
+      const importTextArea = document.getElementById('importTextArea');
+      const importPreview = document.getElementById('importPreview');
+      const confirmImportBtn = document.getElementById('confirmImportBtn');
+      let parsedImportItems = [];
 
+      function stripAccents(str) {
+        return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      }
+
+      function normalizeImportedDate(raw) {
+        const txt = String(raw || '').trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(txt)) return txt;
+        const dmY = txt.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+        if (dmY) {
+          const d = dmY[1].padStart(2, '0');
+          const m = dmY[2].padStart(2, '0');
+          const y = dmY[3].length === 2 ? '20' + dmY[3] : dmY[3];
+          return `${y}-${m}-${d}`;
+        }
+        const dm = txt.match(/^(\d{1,2})[\/\-](\d{1,2})$/);
+        if (dm) {
+          const y = currentViewDate.slice(0, 4);
+          return `${y}-${dm[2].padStart(2, '0')}-${dm[1].padStart(2, '0')}`;
+        }
+        return null;
+      }
+
+      function normalizeImportedTime(raw) {
+        const m = String(raw || '').trim().match(/^(\d{1,2})[:hH\.](\d{2})$/);
+        if (!m) return null;
+        const hh = m[1].padStart(2, '0');
+        const mm = m[2];
+        if (Number(hh) > 23 || Number(mm) > 59) return null;
+        return `${hh}:${mm}`;
+      }
+
+      function normalizeImportedService(raw) {
+        const clean = stripAccents(raw);
+        if (!clean) return SERVICES[0];
+        const exact = SERVICES.find(s => stripAccents(s) === clean);
+        if (exact) return exact;
+        if (clean.includes('homem') || clean.includes('barba')) return 'Corte Homem';
+        if (clean.includes('senhora') || clean.includes('corte')) return 'Corte Senhora';
+        if (clean.includes('brush') || clean.includes('secar')) return 'Brushing';
+        if (clean.includes('color') || clean.includes('tinta') || clean.includes('pint')) return 'Coloração';
+        if (clean.includes('madeix')) return 'Madeixas';
+        if (clean.includes('trat')) return 'Tratamento';
+        if (clean.includes('pentead')) return 'Penteado';
+        if (clean.includes('manic') || clean.includes('unha')) return 'Manicure';
+        return String(raw).trim();
+      }
+
+      function parseImportText(text) {
+        const lines = String(text || '').split(/\r?\n/);
+        const valid = [];
+        let ignored = 0;
+
+        for (const rawLine of lines) {
+          let line = rawLine.trim();
+          if (!line || line.startsWith('```')) continue;
+          line = line.replace(/^[-*•]\s+/, '').replace(/^\d+[\.\)]\s+/, '');
+          const parts = line.split(/\s*[|;\t]\s*/).map(p => p.trim()).filter(Boolean);
+          if (parts.length < 3) {
+            ignored++;
+            continue;
+          }
+
+          let date, time, clientName, service;
+          if (parts.length >= 4 && normalizeImportedDate(parts[0])) {
+            date = normalizeImportedDate(parts[0]);
+            time = normalizeImportedTime(parts[1]);
+            clientName = parts[2];
+            service = normalizeImportedService(parts.slice(3).join(' '));
+          } else {
+            date = currentViewDate;
+            time = normalizeImportedTime(parts[0]);
+            clientName = parts[1];
+            service = normalizeImportedService(parts.slice(2).join(' '));
+          }
+
+          if (!date || !time || !clientName || stripAccents(clientName) === 'nome do cliente') {
+            ignored++;
+            continue;
+          }
+
+          valid.push({ date, time, clientName, service });
+        }
+        return { valid, ignored };
+      }
+
+      function updateImportPreview() {
+        const raw = importTextArea.value;
+        if (!raw.trim()) {
+          parsedImportItems = [];
+          importPreview.style.display = 'none';
+          importPreview.innerHTML = '';
+          confirmImportBtn.disabled = true;
+          confirmImportBtn.textContent = 'Importar (0)';
+          return;
+        }
+
+        const { valid, ignored } = parseImportText(raw);
+        parsedImportItems = valid;
+        importPreview.style.display = 'block';
+
+        if (valid.length === 0) {
+          importPreview.innerHTML = '<p style="color: var(--danger);">Nenhuma marcação reconhecida. Verifique o formato: <code>AAAA-MM-DD | HH:MM | Nome | Serviço</code></p>';
+          confirmImportBtn.disabled = true;
+          confirmImportBtn.textContent = 'Importar (0)';
+          return;
+        }
+
+        const itemsHtml = valid.map(item => `
+          <div class="import-item">
+            <strong>${formatShortDate(item.date)} às ${escapeHTML(item.time)}</strong> &mdash;
+            ${escapeHTML(item.clientName)} (${escapeHTML(item.service)})
+          </div>
+        `).join('');
+
+        const warnHtml = ignored > 0
+          ? `<p class="import-warn">${ignored} linha(s) ignorada(s) por formato inválido.</p>`
+          : '';
+
+        importPreview.innerHTML = itemsHtml + warnHtml;
+        confirmImportBtn.disabled = false;
+        confirmImportBtn.textContent = `Importar (${valid.length})`;
+      }
+
+      btnImportText.addEventListener('click', () => {
+        importTextArea.value = '';
+        updateImportPreview();
+        openModal(importModal);
+      });
+
+      importTextArea.addEventListener('input', updateImportPreview);
+
+      btnCopyPrompt.addEventListener('click', async () => {
+        const promptText =
+          `Lê as marcações da foto desta agenda e devolve APENAS linhas no formato:\n` +
+          `AAAA-MM-DD | HH:MM | Nome do Cliente | Serviço\n\n` +
+          `Regras:\n` +
+          `- Se a data não estiver visível na foto, usa ${currentViewDate}.\n` +
+          `- Usa horas no formato HH:MM entre 08:00 e 20:30 (ex.: 09:00, 09:30, 14:00).\n` +
+          `- Para o Serviço, escolhe o mais próximo desta lista: ${SERVICES.join(', ')}.\n` +
+          `- Não escrevas explicações nem títulos, apenas as linhas.`;
+
+        try {
+          await navigator.clipboard.writeText(promptText);
+          showToast('Pedido copiado! Cole-o no ChatGPT ou Gemini junto com a foto.');
+        } catch (err) {
+          const temp = document.createElement('textarea');
+          temp.value = promptText;
+          document.body.appendChild(temp);
+          temp.select();
+          document.execCommand('copy');
+          temp.remove();
+          showToast('Pedido copiado!');
+        }
+      });
+
+      confirmImportBtn.addEventListener('click', () => {
+        if (parsedImportItems.length === 0) return;
+
+        for (const item of parsedImportItems) {
+          appointments.push({
+            id: generateId(),
+            date: item.date,
+            time: item.time,
+            clientName: item.clientName,
+            service: item.service,
+            status: 'agendada',
+            price: null,
+            paymentMethod: null
+          });
+        }
+
+        saveAppointments();
+        currentViewDate = parsedImportItems[0].date;
+        const count = parsedImportItems.length;
+        closeModal(importModal);
+        renderAgenda();
+        checkSlotAvailability();
+        showToast(`${count} marcação(ões) importada(s) com sucesso!`);
+      });
       // Inicialização
       populateSelectOptions();
       bookingDateInput.value = currentViewDate;
