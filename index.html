@@ -3,9 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Atelier by luisa</title>
-  <link rel="icon" type="image/png" href="icon.png">
-<link rel="apple-touch-icon" href="icon.png">
+  <title>Agenda de Salão de Cabeleireiro</title>
   <style>
     :root {
       --bg: #faf7f5;
@@ -23,6 +21,12 @@
       --danger-bg: #fdebec;
       --warning: #b45309;
       --warning-bg: #fef3c7;
+      --mb-color: #1d4ed8;
+      --mb-bg: #eff6ff;
+      --mb-border: #bfdbfe;
+      --cash-color: #157f4b;
+      --cash-bg: #ecfdf5;
+      --cash-border: #a7f3d0;
       --radius: 12px;
       --shadow: 0 4px 18px rgba(42, 22, 30, 0.06);
     }
@@ -238,7 +242,8 @@
       margin-bottom: 15px;
     }
 
-    .form-group label {
+    .form-group label,
+    .field-label {
       display: block;
       font-size: 0.84rem;
       font-weight: 600;
@@ -277,6 +282,53 @@
 
     .full-width {
       width: 100%;
+    }
+
+    /* Seletor de Método de Pagamento */
+    .payment-options {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .payment-option {
+      position: relative;
+      display: block;
+      margin-bottom: 0;
+    }
+
+    .payment-option input {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .payment-option span {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: #fff;
+      color: var(--text);
+      transition: all 0.15s ease;
+    }
+
+    .payment-option input:focus-visible + span {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+
+    .payment-option input:checked + span {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(143, 61, 86, 0.14);
     }
 
     /* Navegação da Agenda */
@@ -331,6 +383,13 @@
       font-weight: 700;
       margin-top: 3px;
       color: var(--text);
+    }
+
+    .stat-sub {
+      font-size: 0.77rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+      font-weight: 500;
     }
 
     .stat-box.highlight {
@@ -483,6 +542,26 @@
       font-weight: 700;
       color: var(--success);
       font-size: 0.92rem;
+    }
+
+    .payment-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+
+    .payment-dinheiro {
+      background: var(--cash-bg);
+      color: var(--cash-color);
+      border-color: var(--cash-border);
+    }
+
+    .payment-mb {
+      background: var(--mb-bg);
+      color: var(--mb-color);
+      border-color: var(--mb-border);
     }
 
     /* Riscado a vermelho quando cancelada */
@@ -645,7 +724,7 @@
           </svg>
         </div>
         <div>
-          <h1>Atelier by luisa</h1>
+          <h1>Salão de Cabeleireiro</h1>
           <p>Gestão de Marcações e Faturação</p>
         </div>
       </div>
@@ -731,6 +810,7 @@
         <div class="stat-box highlight">
           <div class="stat-label">Total Faturado no Dia</div>
           <div class="stat-value" id="statRevenue">0,00 €</div>
+          <div class="stat-sub" id="statRevenueBreakdown">Dinheiro: 0,00 € &bull; MB: 0,00 €</div>
         </div>
       </div>
 
@@ -739,7 +819,7 @@
     </section>
   </main>
 
-  <!-- Modal: Concluir e Inserir Valor -->
+  <!-- Modal: Concluir e Inserir Valor + Método de Pagamento -->
   <div id="completeModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="completeModalTitle">
     <div class="modal">
       <div class="modal-header">
@@ -749,9 +829,22 @@
       <form id="completeForm">
         <div class="modal-body">
           <div id="completeSummary" class="modal-summary"></div>
-          <div class="form-group" style="margin-bottom: 0;">
+          <div class="form-group">
             <label for="completePrice">Valor do Serviço (€)</label>
             <input type="number" id="completePrice" class="form-control" step="0.01" min="0" placeholder="Ex.: 25.00" required>
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <span class="field-label">Método de Pagamento</span>
+            <div class="payment-options">
+              <label class="payment-option">
+                <input type="radio" name="completePaymentMethod" value="Dinheiro" checked required>
+                <span>Dinheiro</span>
+              </label>
+              <label class="payment-option">
+                <input type="radio" name="completePaymentMethod" value="MB" required>
+                <span>MB</span>
+              </label>
+            </div>
           </div>
         </div>
         <div class="modal-footer">
@@ -787,9 +880,24 @@
             <label for="editService">Serviço</label>
             <select id="editService" class="form-control" required></select>
           </div>
-          <div id="editPriceGroup" class="form-group" style="display: none; margin-bottom: 0;">
-            <label for="editPrice">Valor Faturado (€)</label>
-            <input type="number" id="editPrice" class="form-control" step="0.01" min="0">
+          <div id="editPaymentFields" style="display: none;">
+            <div class="form-group">
+              <label for="editPrice">Valor Faturado (€)</label>
+              <input type="number" id="editPrice" class="form-control" step="0.01" min="0">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <span class="field-label">Método de Pagamento</span>
+              <div class="payment-options">
+                <label class="payment-option">
+                  <input type="radio" name="editPaymentMethod" value="Dinheiro">
+                  <span>Dinheiro</span>
+                </label>
+                <label class="payment-option">
+                  <input type="radio" name="editPaymentMethod" value="MB">
+                  <span>MB</span>
+                </label>
+              </div>
+            </div>
           </div>
         </div>
         <div class="modal-footer">
@@ -835,8 +943,7 @@
         'Madeixas',
         'Tratamento',
         'Penteado',
-        'Manicure',
-        'Outros'
+        'Manicure'
       ];
 
       // Gerar horários de 30 em 30 minutos das 08:00 às 20:30
@@ -869,6 +976,7 @@
       const statTotal = document.getElementById('statTotal');
       const statDone = document.getElementById('statDone');
       const statRevenue = document.getElementById('statRevenue');
+      const statRevenueBreakdown = document.getElementById('statRevenueBreakdown');
       const appointmentsList = document.getElementById('appointmentsList');
 
       const completeModal = document.getElementById('completeModal');
@@ -882,7 +990,7 @@
       const editTimeSelect = document.getElementById('editTime');
       const editClientInput = document.getElementById('editClient');
       const editServiceSelect = document.getElementById('editService');
-      const editPriceGroup = document.getElementById('editPriceGroup');
+      const editPaymentFields = document.getElementById('editPaymentFields');
       const editPriceInput = document.getElementById('editPrice');
 
       const deleteModal = document.getElementById('deleteModal');
@@ -954,6 +1062,21 @@
         return 'id-' + Date.now() + '-' + Math.random().toString(36).slice(2, 9);
       }
 
+      function getSelectedRadioValue(name) {
+        const checked = document.querySelector(`input[name="${name}"]:checked`);
+        return checked ? checked.value : 'Dinheiro';
+      }
+
+      function setRadioValue(name, value) {
+        const target = document.querySelector(`input[name="${name}"][value="${value}"]`);
+        if (target) {
+          target.checked = true;
+        } else {
+          const fallback = document.querySelector(`input[name="${name}"]`);
+          if (fallback) fallback.checked = true;
+        }
+      }
+
       // Persistência em localStorage
       function loadAppointments() {
         try {
@@ -1008,6 +1131,26 @@
         slotHint.classList.toggle('visible', conflict);
       }
 
+      // Calcular totais por método de pagamento
+      function summarizeRevenue(list) {
+        let total = 0;
+        let cash = 0;
+        let mb = 0;
+
+        for (const app of list) {
+          if (app.status !== 'concluida') continue;
+          const amount = Number(app.price) || 0;
+          total += amount;
+          if (app.paymentMethod === 'Dinheiro') {
+            cash += amount;
+          } else if (app.paymentMethod === 'MB') {
+            mb += amount;
+          }
+        }
+
+        return { total, cash, mb };
+      }
+
       // Renderizar agenda do dia selecionado
       function renderAgenda() {
         viewDateInput.value = currentViewDate;
@@ -1019,11 +1162,12 @@
 
         const activeCount = dayAppointments.filter(a => a.status !== 'cancelada').length;
         const completedList = dayAppointments.filter(a => a.status === 'concluida');
-        const totalRevenue = completedList.reduce((sum, a) => sum + (Number(a.price) || 0), 0);
+        const revenue = summarizeRevenue(completedList);
 
         statTotal.textContent = String(activeCount);
         statDone.textContent = String(completedList.length);
-        statRevenue.textContent = formatCurrency(totalRevenue);
+        statRevenue.textContent = formatCurrency(revenue.total);
+        statRevenueBreakdown.textContent = `Dinheiro: ${formatCurrency(revenue.cash)} • MB: ${formatCurrency(revenue.mb)}`;
 
         if (dayAppointments.length === 0) {
           appointmentsList.innerHTML = `
@@ -1049,9 +1193,13 @@
             app.status === 'concluida' ? 'pill-concluida' :
             app.status === 'cancelada' ? 'pill-cancelada' : 'pill-agendada';
 
-          const priceHtml = app.status === 'concluida'
-            ? `<span class="price-tag">${formatCurrency(app.price)}</span>`
-            : '';
+          let paymentHtml = '';
+          if (app.status === 'concluida') {
+            const methodBadge = app.paymentMethod
+              ? `<span class="payment-badge ${app.paymentMethod === 'MB' ? 'payment-mb' : 'payment-dinheiro'}">${escapeHTML(app.paymentMethod)}</span>`
+              : '';
+            paymentHtml = `<span class="price-tag">${formatCurrency(app.price)}</span>${methodBadge}`;
+          }
 
           let actionsHtml = '';
           if (app.status === 'agendada') {
@@ -1084,7 +1232,7 @@
                   <div class="appointment-meta">
                     <span class="service-tag">${escapeHTML(app.service)}</span>
                     <span class="status-pill ${pillClass}">${statusLabel}</span>
-                    ${priceHtml}
+                    ${paymentHtml}
                   </div>
                 </div>
               </div>
@@ -1144,7 +1292,8 @@
           clientName,
           service,
           status: 'agendada',
-          price: null
+          price: null,
+          paymentMethod: null
         };
 
         appointments.push(newAppointment);
@@ -1200,6 +1349,7 @@
             <span>${formatShortDate(app.date)} às ${escapeHTML(app.time)}</span>
           `;
           completePriceInput.value = app.price != null ? app.price : '';
+          setRadioValue('completePaymentMethod', app.paymentMethod || 'Dinheiro');
           openModal(completeModal);
           setTimeout(() => completePriceInput.focus(), 50);
         } else if (action === 'edit') {
@@ -1210,11 +1360,12 @@
           editServiceSelect.value = app.service;
 
           if (app.status === 'concluida') {
-            editPriceGroup.style.display = 'block';
+            editPaymentFields.style.display = 'block';
             editPriceInput.required = true;
             editPriceInput.value = app.price != null ? app.price : 0;
+            setRadioValue('editPaymentMethod', app.paymentMethod || 'Dinheiro');
           } else {
-            editPriceGroup.style.display = 'none';
+            editPaymentFields.style.display = 'none';
             editPriceInput.required = false;
             editPriceInput.value = '';
           }
@@ -1242,7 +1393,7 @@
         }
       });
 
-      // Confirmar conclusão com valor em euros
+      // Confirmar conclusão com valor em euros e método de pagamento
       completeForm.addEventListener('submit', (e) => {
         e.preventDefault();
         const app = appointments.find(a => a.id === activeAppointmentId);
@@ -1254,12 +1405,15 @@
           return;
         }
 
+        const paymentMethod = getSelectedRadioValue('completePaymentMethod');
+
         app.status = 'concluida';
         app.price = Math.round(price * 100) / 100;
+        app.paymentMethod = paymentMethod;
         saveAppointments();
         closeModal(completeModal);
         renderAgenda();
-        showToast('Marcação concluída e valor registado.');
+        showToast(`Marcação concluída (${paymentMethod}).`);
       });
 
       // Confirmar edição
@@ -1285,6 +1439,7 @@
           if (!isNaN(editedPrice) && editedPrice >= 0) {
             app.price = Math.round(editedPrice * 100) / 100;
           }
+          app.paymentMethod = getSelectedRadioValue('editPaymentMethod');
         }
 
         saveAppointments();
@@ -1313,7 +1468,7 @@
 
         if (mode === 'weekly') {
           // Semana começa na segunda-feira (padrão em Portugal)
-          const dayOfWeek = refDate.getDay(); // 0=Dom, 1=Seg, ..., 6=Sab
+          const dayOfWeek = refDate.getDay();
           const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
           startDate = new Date(refDate);
           startDate.setDate(refDate.getDate() + diffToMonday);
@@ -1345,9 +1500,7 @@
         const completedCount = filtered.filter(a => a.status === 'concluida').length;
         const cancelledCount = filtered.filter(a => a.status === 'cancelada').length;
         const pendingCount = filtered.filter(a => a.status === 'agendada').length;
-        const totalRevenue = filtered
-          .filter(a => a.status === 'concluida')
-          .reduce((sum, a) => sum + (Number(a.price) || 0), 0);
+        const revenue = summarizeRevenue(filtered);
 
         const rowsHtml = filtered.length > 0
           ? filtered.map(app => {
@@ -1355,6 +1508,7 @@
                 app.status === 'concluida' ? 'Concluída' :
                 app.status === 'cancelada' ? 'Cancelada' : 'Agendada';
               const rowClass = app.status === 'cancelada' ? 'row-cancelled' : '';
+              const paymentText = app.status === 'concluida' ? (app.paymentMethod ? escapeHTML(app.paymentMethod) : '—') : '—';
               const priceText = app.status === 'concluida' ? formatCurrency(app.price) : '—';
 
               return `
@@ -1364,13 +1518,14 @@
                   <td>${escapeHTML(app.clientName)}</td>
                   <td>${escapeHTML(app.service)}</td>
                   <td>${statusText}</td>
+                  <td>${paymentText}</td>
                   <td class="num">${priceText}</td>
                 </tr>
               `;
             }).join('')
           : `
             <tr>
-              <td colspan="6" style="text-align:center; padding: 24px; color: #666;">
+              <td colspan="7" style="text-align:center; padding: 24px; color: #666;">
                 Não existem marcações registadas neste período.
               </td>
             </tr>
@@ -1409,7 +1564,7 @@
     .meta-right { text-align: right; font-size: 12px; color: #6b7280; }
     .summary-bar {
       display: flex;
-      gap: 14px;
+      gap: 12px;
       margin-bottom: 20px;
       flex-wrap: wrap;
     }
@@ -1417,11 +1572,15 @@
       border: 1px solid #e5e7eb;
       border-radius: 6px;
       padding: 10px 14px;
-      min-width: 130px;
+      min-width: 120px;
       background: #f9fafb;
     }
     .summary-item span { display: block; font-size: 11px; text-transform: uppercase; color: #6b7280; }
     .summary-item strong { font-size: 16px; color: #111827; }
+    .summary-item.cash { background: #ecfdf5; border-color: #a7f3d0; }
+    .summary-item.cash strong { color: #157f4b; }
+    .summary-item.mb { background: #eff6ff; border-color: #bfdbfe; }
+    .summary-item.mb strong { color: #1d4ed8; }
     .summary-item.total { background: #f4fbf7; border-color: #bfe7d1; }
     .summary-item.total strong { color: #157f4b; }
     table {
@@ -1483,7 +1642,7 @@
 
   <div class="summary-bar">
     <div class="summary-item">
-      <span>Total de Registos</span>
+      <span>Registos</span>
       <strong>${filtered.length}</strong>
     </div>
     <div class="summary-item">
@@ -1498,9 +1657,17 @@
       <span>Canceladas</span>
       <strong>${cancelledCount}</strong>
     </div>
+    <div class="summary-item cash">
+      <span>Dinheiro</span>
+      <strong>${formatCurrency(revenue.cash)}</strong>
+    </div>
+    <div class="summary-item mb">
+      <span>MB</span>
+      <strong>${formatCurrency(revenue.mb)}</strong>
+    </div>
     <div class="summary-item total">
       <span>Total Faturado</span>
-      <strong>${formatCurrency(totalRevenue)}</strong>
+      <strong>${formatCurrency(revenue.total)}</strong>
     </div>
   </div>
 
@@ -1512,6 +1679,7 @@
         <th>Cliente</th>
         <th>Serviço</th>
         <th>Estado</th>
+        <th>Pagamento</th>
         <th class="num">Valor</th>
       </tr>
     </thead>
@@ -1520,8 +1688,8 @@
     </tbody>
     <tfoot>
       <tr>
-        <td colspan="5" style="text-align: right;">Total Faturado no Período:</td>
-        <td class="num">${formatCurrency(totalRevenue)}</td>
+        <td colspan="6" style="text-align: right;">Total Faturado no Período (Dinheiro: ${formatCurrency(revenue.cash)} | MB: ${formatCurrency(revenue.mb)}):</td>
+        <td class="num">${formatCurrency(revenue.total)}</td>
       </tr>
     </tfoot>
   </table>
